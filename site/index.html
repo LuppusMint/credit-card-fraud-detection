@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Credit Card Fraud Detection | Bayesian Cost &amp; Kaggle S6E11 Atlas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container">
+      <div class="header-meta">QUANTITATIVE RISK &amp; ML BENCHMARK ATLAS</div>
+      <h1>Credit Card Fraud Detection: Prior Calibration, Bayesian Cost Decisions, and Kaggle S6E11 Stacking</h1>
+      <p class="subtitle">
+        Dual-track empirical study pairing a chronological EUR decision audit on 283,726 deduplicated European cardholder transactions (ULB)
+        with a 7-family Level-2 rank-averaging ensemble validated on 699,960 transactions in Kaggle Playground Series S6E11.
+      </p>
+      <nav aria-label="External resources" class="header-links">
+        <a href="https://github.com/LuppusMint/credit-card-fraud-detection" target="_blank" rel="noopener">GitHub Repository</a>
+        <a href="https://www.kaggle.com/competitions/playground-series-s6e11/leaderboard" target="_blank" rel="noopener">Kaggle S6E11 Competition</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+    <div class="tabs-shell">
+      <div role="tablist" aria-label="Analysis Views" class="tablist">
+        <button type="button" role="tab" id="tab-overview" aria-selected="true" tabindex="0">Executive Summary</button>
+        <button type="button" role="tab" id="tab-simulator" aria-selected="false" tabindex="-1">EUR Cost &amp; Alert Simulator</button>
+        <button type="button" role="tab" id="tab-calibration" aria-selected="false" tabindex="-1">Calibration &amp; Leakage</button>
+        <button type="button" role="tab" id="tab-kaggle" aria-selected="false" tabindex="-1">Kaggle S6E11 &amp; SHAP</button>
+      </div>
+
+      <!-- TAB 1: EXECUTIVE SUMMARY -->
+      <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabindex="0" class="tab-panel">
+        <div class="panel-inner">
+          <h2>Dual-Track Headline Verification</h2>
+          <p class="lead">
+            All metrics below come from frozen chronological and stratified splits audited against held-out partitions
+            and Kaggle Private Leaderboard evaluation (0 leaks, G8 certification status: PASS on both tracks).
+          </p>
+
+          <div class="kpi-grid" id="kpi-overview-grid">
+            <article class="kpi-card">
+              <div class="kpi-label">Track 1 Holdout PR-AUC</div>
+              <div class="kpi-value" id="kpi-ulb-pr">--</div>
+              <div class="kpi-note">Optuna LightGBM + Platt (0.8157 OOF)</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Bayes Net Savings (EUR)</div>
+              <div class="kpi-value" id="kpi-ulb-sav">--</div>
+              <div class="kpi-note">+26.2% vs. fixed 0.50 rule on 40–48h holdout</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">OOF Expected Calibration Error</div>
+              <div class="kpi-value" id="kpi-ulb-ece">--</div>
+              <div class="kpi-note">Post-Platt proper probability calibration</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Kaggle S6E11 Private LB</div>
+              <div class="kpi-value" id="kpi-s6-priv">--</div>
+              <div class="kpi-note" id="kpi-s6-rank">Rank 1,818 / 3,769 (+808 vs. baseline)</div>
+            </article>
+          </div>
+
+          <div class="split-grid">
+            <div class="surface-block">
+              <h3>Track 1 — ULB Chronological Model Benchmark</h3>
+              <div tabindex="0" role="region" aria-labelledby="cap-ulb-models" class="table-wrapper">
+                <table class="data-table">
+                  <caption id="cap-ulb-models">5-Fold Chronological OOF vs. Locked Trailing Holdout (59,887 txns, 76 frauds)</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Experiment</th>
+                      <th scope="col">Family</th>
+                      <th scope="col" class="num">OOF PR-AUC</th>
+                      <th scope="col" class="num">OOF ECE</th>
+                      <th scope="col" class="num">Holdout PR-AUC</th>
+                      <th scope="col" class="num">Holdout ROC-AUC</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-ulb-models"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="surface-block">
+              <h3>Statistical Hypothesis Verification (ULB Holdout)</h3>
+              <ul class="stat-list" id="ulb-stat-list"></ul>
+              <div class="formula-box">
+                <div class="formula-title">Transaction-Specific Bayes Optimal Threshold</div>
+                <div id="math-bayes-tau"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: INTERACTIVE COST & ALERT BUDGET SIMULATOR -->
+      <section role="tabpanel" id="panel-simulator" aria-labelledby="tab-simulator" hidden class="tab-panel">
+        <div class="panel-inner">
+          <h2>Interactive Bayesian Cost &amp; Analyst Queue Simulator (EUR)</h2>
+          <p class="lead">
+            Adjust European card-issuing cost assumptions and analyst alert capacity below. Net Savings and confusion counts are recomputed
+            in real time across all 59,887 locked ULB holdout transactions (EUR 8,395.22 total fraud exposure).
+          </p>
+
+          <div class="sim-layout">
+            <aside class="controls-panel" aria-label="Economic and Operational Parameters">
+              <h3>Cost &amp; Capacity Controls</h3>
+
+              <div class="slider-group">
+                <div class="slider-header">
+                  <label for="sl-review">Analyst Review Cost (<span class="mono">c_review</span>)</label>
+                  <span class="mono slider-readout" id="val-review">EUR 5.00</span>
+                </div>
+                <input type="range" id="sl-review" min="1" max="25" step="0.5" value="5" aria-valuetext="EUR 5.00">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-header">
+                  <label for="sl-cb">Chargeback Admin Fee (<span class="mono">c_cb</span>)</label>
+                  <span class="mono slider-readout" id="val-cb">EUR 15.00</span>
+                </div>
+                <input type="range" id="sl-cb" min="0" max="50" step="1" value="15" aria-valuetext="EUR 15.00">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-header">
+                  <label for="sl-churn">False-Decline Churn (<span class="mono">gamma * m</span>)</label>
+                  <span class="mono slider-readout" id="val-churn">2.0%</span>
+                </div>
+                <input type="range" id="sl-churn" min="0" max="8" step="0.5" value="2" aria-valuetext="2.0%">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-header">
+                  <label for="sl-budget">Queue Budget (<span class="mono">Top K% Alerts</span>)</label>
+                  <span class="mono slider-readout" id="val-budget">0.20%</span>
+                </div>
+                <input type="range" id="sl-budget" min="0.05" max="2.0" step="0.05" value="0.20" aria-valuetext="0.20%">
+              </div>
+
+              <button type="button" id="btn-reset-sim" class="btn-secondary">Reset Default EUR Assumptions</button>
+
+              <div class="live-status" aria-live="polite" id="sim-live-note"></div>
+            </aside>
+
+            <div class="sim-results">
+              <div class="kpi-grid kpi-3" id="sim-kpis">
+                <article class="kpi-card">
+                  <div class="kpi-label">Bayes Rule Net Savings</div>
+                  <div class="kpi-value" id="sim-bayes-sav">--</div>
+                  <div class="kpi-note" id="sim-bayes-sub">--</div>
+                </article>
+                <article class="kpi-card">
+                  <div class="kpi-label">Naive p &gt;= 0.50 Savings</div>
+                  <div class="kpi-value" id="sim-naive-sav">--</div>
+                  <div class="kpi-note" id="sim-naive-sub">--</div>
+                </article>
+                <article class="kpi-card">
+                  <div class="kpi-label">Bayes Lift Over Naive</div>
+                  <div class="kpi-value" id="sim-lift-eur">--</div>
+                  <div class="kpi-note" id="sim-queue-sub">--</div>
+                </article>
+              </div>
+
+              <div class="chart-row">
+                <div class="chart-box" id="chart-sim-policies"></div>
+                <div class="chart-box" id="chart-sim-tau"></div>
+              </div>
+
+              <div tabindex="0" role="region" aria-labelledby="cap-sim-table" class="table-wrapper">
+                <table class="data-table">
+                  <caption id="cap-sim-table">Real-Time Holdout Policy Matrix (Recomputed Over 59,887 Transactions)</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Policy</th>
+                      <th scope="col" class="num">Alerts</th>
+                      <th scope="col" class="num">TP / FP / FN</th>
+                      <th scope="col" class="num">Recall</th>
+                      <th scope="col" class="num">Precision</th>
+                      <th scope="col" class="num">EUR Captured</th>
+                      <th scope="col" class="num">Net Savings</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-sim-policies"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: CALIBRATION & LEAKAGE FORENSICS -->
+      <section role="tabpanel" id="panel-calibration" aria-labelledby="tab-calibration" hidden class="tab-panel">
+        <div class="panel-inner">
+          <h2>Leakage Inflation, Temporal Drift, and Prior Recalibration</h2>
+          <p class="lead">
+            Deduplication removes 1,081 identical records (19 duplicate frauds), while chronological blocking reveals severe
+            concept drift when raw monotonic timestamps are left in tree models (PR-AUC drops from 0.7442 to 0.2724).
+          </p>
+
+          <div class="chart-row">
+            <div class="chart-box" id="chart-leakage"></div>
+            <div class="chart-box" id="chart-reliability"></div>
+          </div>
+
+          <div class="chart-row">
+            <div class="chart-box" id="chart-pr-curves"></div>
+            <div class="chart-box" id="chart-roc-curves"></div>
+          </div>
+
+          <div class="surface-block">
+            <h3>Dal Pozzolo Analytical Prior Shift vs. OOF Calibration (LightGBM on Chronological Folds)</h3>
+            <div tabindex="0" role="region" aria-labelledby="cap-cal-table" class="table-wrapper">
+              <table class="data-table">
+                <caption id="cap-cal-table">Imbalance Handling &amp; Probability Calibration Comparison</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Sampling Strategy</th>
+                    <th scope="col">Calibration</th>
+                    <th scope="col" class="num">PR-AUC</th>
+                    <th scope="col" class="num">Brier Score</th>
+                    <th scope="col" class="num">ECE</th>
+                    <th scope="col" class="num">F1 @ 0.50</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-cal-study"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: KAGGLE S6E11 & DUAL-TRACK SHAP -->
+      <section role="tabpanel" id="panel-kaggle" aria-labelledby="tab-kaggle" hidden class="tab-panel">
+        <div class="panel-inner">
+          <h2>Kaggle Playground Series S6E11: Ablation Ladder, Private LB &amp; SHAP</h2>
+          <p class="lead">
+            Across 699,960 training and 299,984 test transactions (adversarial AUC = 0.50097), combining 7 diverse model
+            families via weighted rank averaging climbs +808 Private Leaderboard places with 101.5% CV-to-LB gain transfer.
+          </p>
+
+          <div class="chart-row">
+            <div class="chart-box" id="chart-s6-ladder"></div>
+            <div class="chart-box" id="chart-s6-lb"></div>
+          </div>
+
+          <div class="chart-row">
+            <div class="chart-box" id="chart-shap-ulb"></div>
+            <div class="chart-box" id="chart-shap-s6"></div>
+          </div>
+
+          <div class="surface-block">
+            <h3>Verified Kaggle S6E11 Submissions (3,769 Participating Teams)</h3>
+            <div tabindex="0" role="region" aria-labelledby="cap-lb-subs" class="table-wrapper">
+              <table class="data-table">
+                <caption id="cap-lb-subs">Official Competition Scoring Progression</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Submission</th>
+                    <th scope="col">Pipeline</th>
+                    <th scope="col" class="num">Public AUC (Rank)</th>
+                    <th scope="col" class="num">Private AUC (Rank)</th>
+                    <th scope="col" class="num">Private Top %</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-s6-subs"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <span>Manuel Guerrero (LuppusMint) — Quantitative Credit Card Fraud Detection Portfolio</span>
+      <span>Built with static verified artifacts from DuckDB/Parquet &amp; reproducible Python 3.12 pipelines</span>
+    </div>
+  </footer>
+
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
