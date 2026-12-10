@@ -1,0 +1,38 @@
+# Byte-compiled artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.venv/
+env/
+.env
+
+# Raw and intermediate local data/models/submissions
+data/raw/*.csv
+data/raw/*.zip
+data/processed/*.parquet
+models/*.pkl
+models/*.joblib
+submissions/
+.duckdb_tmp/
+.agent-ops/
+catboost_info/
+
+# Keep directory placeholders and tracked verified portfolio reports
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!models/.gitkeep
+!reports/metrics/*.csv
+!reports/metrics/*.json
+!reports/figures/*.png
+
+# Notebooks and tooling caches
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+
+# IDEs
+.vscode/
+.idea/
